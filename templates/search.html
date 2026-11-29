@@ -1,0 +1,33 @@
+{% extends "nav-bar-home.html" %}
+{% block title %}Search - Notesy{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='notes.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='home-page-sidebar.css') }}">
+{% endblock %}
+
+{% block sidebar %}
+    {% include "home-page-sidebar.html" %}
+{% endblock %}
+
+{% block content %}
+<div class="welcome-box notes-box">
+    <h1>Search results for "{{ query }}"</h1>
+
+    <div id="notes-list">
+        {% for note in notes %}
+            <a href="/notes/{{ note.id }}" class="note-link">
+                <div class="note-card">
+                    <h3>{{ note.title }}</h3>
+                    <p>{{ note.content|truncate(200) }}</p>
+                    {% if note.tags %}
+                        <p class="note-tags">Tags: {{ note.tags|join(", ") }}</p>
+                    {% endif %}
+                </div>
+            </a>
+        {% else %}
+            <p>No notes found.</p>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

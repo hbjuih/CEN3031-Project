@@ -18,11 +18,18 @@
 
     <p id="notes-message">Loading notes...</p>
 
+    <button type="button" id="new-note-button">+ New Note</button>
+
+    <!-- Tags -->
+    <select id="tag-filter">
+        <option value="">All Tags</option>
+    </select>
+
     <!-- Saved notes appear here -->
     <div id="notes-list"></div>
 
     <!-- Create or edit a note -->
-    <form id="new-note">
+    <form id="new-note" hidden>
         <h2 id="form-heading">New Note</h2>
 
         <input type="text" id="note-title"
@@ -31,6 +38,13 @@
         <textarea id="note-content"
                   placeholder="Write your note here..."
                   rows="7"></textarea>
+        
+        <input type="text" id="note-tags" placeholder="Tags (Separate By Commas E.G. Math, History)">
+        
+        <div id="current-tags"></div>
+        <select id="add-tag-select">
+            <option value="">Add Existing Tag</option>
+        </select>
 
         <div class="note-actions">
             <button type="submit">Save Note</button>

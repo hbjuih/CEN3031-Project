@@ -50,10 +50,26 @@ def user_to_dict(row):
 def note_to_dict(row):
     return {"id": row["id"], "owner_id": row["owner_id"], "title": row["title"],
             "content": row["content"], "is_public": bool(row["is_public"]),
-            "created_at": row["created_at"], "updated_at": row["updated_at"]}
+            "created_at": row["created_at"], "updated_at": row["updated_at"], "tags": get_note_tags(row["id"])}
 
 
 # helpers
+
+def get_note_tags(note_id_):
+    rows = get_db().execute("SELECT tag FROM note_tags WHERE note_id = ?", (note_id_,)).fetchall()
+    return [r["tag"] for r in rows]
+
+def clean_tags(raw):
+    """ Transforms multi word list into Tag1, Tag2 """
+    if not raw:
+        return []
+    return [tag.strip() for tag in raw.split(",") if tag.strip()]
+
+def save_tags(note_id, raw):
+    db = get_db()
+    db.execute("DELETE FROM note_tags WHERE note_id = ?", (note_id,))
+    for tag in clean_tags(raw):
+        db.execute("INSERT INTO note_tags (note_id, tag) VALUES (?, ?)", (note_id, tag))
 
 def error(message, status):
     return jsonify({"error": message}), status
@@ -94,12 +110,17 @@ def get_note_or_404(note_id):
     return note
 
 
-def can_view(user, note):
-    return note["is_public"] or (user is not None and note["owner_id"] == user["id"])
+def is_note_user(user, note):
+    if user is None:
+        return False
+    row = get_db().execute("SELECT 1 FROM note_users WHERE note_id = ? AND user_id = ?", (note["id"], user["id"])).fetchone()
+    return row is not None
 
+def can_view(user, note):
+    return note["is_public"] or can_edit(user, note)
 
 def can_edit(user, note):
-    return user is not None and note["owner_id"] == user["id"]
+    return user is not None and (note["owner_id"] == user["id"] or is_note_user(user, note))
 
 
 # auth
@@ -165,10 +186,11 @@ def me():
 @app.get("/api/notes")
 @login_required
 def list_notes():
-    rows = get_db().execute(
-        "SELECT * FROM notes WHERE owner_id = ? ORDER BY updated_at DESC", (g.user["id"],)
-    ).fetchall()
-    return jsonify([note_to_dict(r) for r in rows])
+    rows = get_db().execute("SELECT * FROM notes WHERE owner_id = ? OR id IN (SELECT note_id FROM note_users WHERE user_id = ?) ORDER BY updated_at DESC", (g.user["id"], g.user["id"]),).fetchall()
+    notes= [note_to_dict(r) for r in rows]
+    for note in notes:
+        note["is_admin"] = note["owner_id"] == g.user["id"]
+    return jsonify(notes)
 
 
 @app.post("/api/notes")
@@ -184,6 +206,7 @@ def create_note():
         "INSERT INTO notes (owner_id, title, content) VALUES (?, ?, ?)",
         (g.user["id"], title, data.get("content") or ""),
     )
+    save_tags(cur.lastrowid, data.get("tags"))
     db.commit()
     return jsonify(note_to_dict(get_note_or_404(cur.lastrowid))), 201
 
@@ -216,6 +239,7 @@ def update_note(note_id):
         "WHERE id = ?",
         (title, content, is_public, note_id),
     )
+    save_tags(note_id, data.get("tags"))
     db.commit()
     return jsonify(note_to_dict(get_note_or_404(note_id)))
 
@@ -224,7 +248,7 @@ def update_note(note_id):
 @login_required
 def delete_note(note_id):
     note = get_note_or_404(note_id)
-    if not can_edit(g.user, note):
+    if note["owner_id"] != g.user["id"]:
         return error("Only the owner can delete this note.", 403)
 
     db = get_db()
@@ -232,6 +256,34 @@ def delete_note(note_id):
     db.commit()
     return jsonify({"message": "Note deleted."})
 
+@app.delete("/api/tags/<tag>")
+@login_required
+def delete_tag(tag):
+    db = get_db()
+    db.execute("DELETE FROM note_tags WHERE tag = ? and note_id IN (SELECT id FROM notes WHERE owner_id = ?)", (tag, g.user["id"]))
+    db.execute("DELETE FROM tags WHERE tag = ? and owner_id = ?", (tag, g.user["id"]))
+    db.commit()
+    return jsonify({"message": "Tag deleted."})
+
+@app.get("/api/tags")
+@login_required
+def list_tags():
+    rows = get_db().execute("SELECT tag FROM tags WHERE owner_id = ? UNION SELECT note_tags.tag FROM note_tags JOIN notes ON notes.id = note_tags.note_id WHERE notes.owner_id = ? ORDER BY tag", (g.user["id"], g.user["id"])).fetchall()
+    return jsonify([r["tag"] for r in rows])
+
+@app.post("/api/tags")
+@login_required
+def create_tag():
+    data = request.get_json(silent=True) or {}
+    tag = (data.get("tag") or "").strip()
+    if not tag:
+        return error("Enter a tag name.", 400)
+    if "," in tag:
+        return error("Tag names cannot contain commas.", 400)
+    db = get_db()
+    db.execute("INSERT INTO tags (owner_id, tag) VALUES (?, ?)", (g.user["id"], tag))
+    db.commit()
+    return jsonify({"tag": tag}), 201
 
 # admin
 
@@ -260,6 +312,8 @@ def not_found(_error):
 
 @app.route('/')
 def home():
+    if current_user():
+        return redirect('/home')
     return render_template('landing-page.html')
 
 @app.route('/about')
@@ -279,23 +333,24 @@ def login_page():
     return render_template('login.html')
 
 @app.route('/home')
-# @login_required Uncomment Once Finished
 def home_page():
-    #user = g.user
-    #db = get_db()
-    #recent_notes = db.execute("SELECT * FROM notes WHERE owner_id = ? ORDER BY updated_at DESC LIMIT 3", (user["id"],)).fetchall()
-    return render_template('home.html')
-    #return render_template('home.html', recent_notes=recent_notes, current_user=user) Delete Above and Uncomment This
+    user = current_user()
+    if user is None:
+        return redirect("/login")
+    recent_notes = get_db().execute("SELECT * FROM notes WHERE owner_id = ? ORDER BY updated_at DESC LIMIT 3", (user["id"],)).fetchall()
+    return render_template('home.html', current_user=user, recent_notes=recent_notes)
 
 @app.route("/search")
 @login_required
 def search():
     q = request.args.get("query", "").strip()
 
-    notes, notebooks, tags = [], [], []
-    # Finish This.
+    notes = []
+    if q:
+        rows = get_db().execute("SELECT DISTINCT notes.* FROM NOTES LEFT JOIN note_tags ON note_tags.note_id = notes.id WHERE notes.owner_id = ? AND (notes.title LIKE ? OR note_tags.tag LIKE ?) ORDER BY notes.updated_at DESC", (g.user["id"], f"%{q}%", f"%{q}%"),).fetchall()
+        notes = [note_to_dict(r) for r in rows]
 
-    return render_template("search,html")
+    return render_template("search.html", query=q, notes=notes)
 
 @app.route('/templates')
 def templates():
@@ -313,20 +368,64 @@ def shared():
 def notes_page():
     return render_template("notes.html")
 
+@app.route("/notes/<int:note_id>")
+@login_required
+def note_page(note_id):
+    note = get_note_or_404(note_id)
+    if not can_view(g.user, note):
+        abort(403)
+
+    shared_users = get_db().execute("SELECT users.id, users.username FROM note_users JOIN users ON users.id = note_users.user_id WHERE note_users.note_id = ?", (note_id,),).fetchall()
+    return render_template("note.html", note=note_to_dict(note), is_admin=note["owner_id"] == g.user["id"], can_edit=can_edit(g.user, note), shared_users=shared_users, error=request.args.get("error"))
+
+@app.post("/notes/<int:note_id>/users")
+@login_required
+def add_note_user(note_id):
+    note = get_note_or_404(note_id)
+    if note["owner_id"] != g.user["id"]:
+        abort(403)
+
+    username = request.form.get("username", "").strip()
+    db = get_db()
+    user = db.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
+
+    if user is None:
+        return redirect(f"/notes/{note_id}?error=No user named {username}")
+    if user["id"] == g.user["id"]:
+        return redirect(f"/notes/{note_id}?error=You are already the admin of this note.")
+
+    db.execute("INSERT OR IGNORE INTO note_users (note_id, user_id) VALUES (?, ?)", (note_id, user["id"]))
+    db.commit()
+    return redirect(f"/notes/{note_id}")
+
+@app.post("/notes/<int:note_id>/users/<int:user_id>/remove")
+@login_required
+def remove_note_user(note_id, user_id):
+    note = get_note_or_404(note_id)
+    if note["owner_id"] != g.user["id"]:
+        abort(403)
+
+    db = get_db()
+    db.execute("DELETE FROM note_users WHERE note_id = ? AND user_id = ?", (note_id, user_id))
+    db.commit()
+    return redirect(f"/notes/{note_id}")
+
 @app.route('/notebooks')
 def notebooks_page():
     return render_template("notebooks.html")
 
 @app.route('/account')
 def account_page():
-    user = account_user()
-    return render_template("account.html", current_user=user, birthday=format_date(user["birthday"]) if user else "", member_since=format_date(user["created_at"]) if user else "",)
+    user = current_user()
+    if user is None:
+        return redirect("/login")
+    return render_template("account.html", current_user=user, birthday=format_date(user["birthday"]), member_since=format_date(user["created_at"]))
 
 @app.route('/account-edit', methods=["GET", "POST"])
 def account_edit_page():
-    user = account_user()
+    user = current_user()
     if user is None:
-        return redirect("/account")
+        return redirect("/login")
 
     if request.method == "GET":
         return render_template("account-edit.html", current_user=user)
@@ -357,16 +456,6 @@ def account_edit_page():
         return show_error("That username is already taken; please try again.")
     
     return redirect("/account")
-
-# ----------- Delete After Connections Made -------------
-
-DEMO_USER_ID = 1
-
-def account_user():
-    user = current_user()
-    if user is None:
-        user = get_db().execute("SELECT * FROM users WHERE id = ?", (DEMO_USER_ID,)).fetchone()
-    return user
 
 def format_date(value):
     """'2026-10-26 16:12:44' or '2026-10-26' -> '10-26-2026'."""
