@@ -14,5 +14,15 @@
   <div class="welcome-box">
     <h1>Tags</h1>
     <p>Group your notes using tags!</p>
+
+    <form id="add-tag-form">
+      <input type="text" id="new-tag" placeholder="Tag Name" required>
+      <button type="submit">Add Tag</button>
+    </form>
+
+    <p id="tags-msg">Loading tags...</p>
+    <div id="tags-list"></div>
   </div>
+
+  <script src="{{ url_for('static', filename='js/tags.js') }}"></script>
 {% endblock %}

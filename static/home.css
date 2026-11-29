@@ -163,3 +163,34 @@ body {
     flex: none;
     height: auto;
 }
+
+.recent-notes {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+    max-width: 500px;
+    margin-top: 20px;
+}
+
+.recent-notes .note-card {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 15px;
+    background-color: #262626;
+    border: 1px solid white;
+    border-radius: 8px;
+    color: white;
+    text-decoration: none;
+    text-align: left;
+}
+
+.recent-notes .note-card:hover {
+    border-color: #519365;
+}
+
+.note-preview, .note-date {
+    color: white;
+    font-size: 0.9rem;
+}
