@@ -364,7 +364,7 @@ def tags_page():
 
 @app.route('/shared')
 def shared():
-    return render_template("shared.html")
+    return render_template("notes.html", shared_page=True)
 
 @app.route('/notes')
 def notes_page():

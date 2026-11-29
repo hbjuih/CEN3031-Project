@@ -15,21 +15,25 @@ const isPublicInput = document.getElementById("note-is-public");
 
 let editingId = null;
 
+const onSharedPage = window.location.pathname === "/shared";
+
 // Load saved notes from database
 async function loadNotes() {
     try {
         const response = await fetch("/api/notes");
-        const notes = await response.json();
+        let notes = await response.json();
 
         if (!response.ok) {
             throw new Error(notes.error || "Could not load notes.");
         }
 
+        if (onSharedPage) notes = notes.filter(note => !note.is_admin);
+
         notesList.innerHTML = "";
         fillTagFilter(notes);
 
         if (notes.length === 0) {
-            message.textContent = "No notes yet. Create one!";
+            message.textContent = onSharedPage ? "No notes have been shared with you." : "No notes yet. Create one!";
             return;
         }
 

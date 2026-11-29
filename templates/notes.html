@@ -14,11 +14,11 @@
 {% block content %}
 <div class="welcome-box notes-box">
 
-    <h1>My Notes</h1>
+    <h1>{% if shared_page %}Notes Shared With Me{% else %}My Notes{% endif %}</h1>
 
     <p id="notes-message">Loading notes...</p>
 
-    <button type="button" id="new-note-button">+ New Note</button>
+    <button type="button" id="new-note-button" {% if shared_page %}style="display: none;"{% endif %}>+ New Note</button>
 
     <!-- Tags -->
     <select id="tag-filter">
