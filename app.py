@@ -202,9 +202,11 @@ def create_note():
         return error("A note needs a title.", 400)
 
     db = get_db()
+    is_public = int(bool(data.get("is_public", False)))
+    
     cur = db.execute(
-        "INSERT INTO notes (owner_id, title, content) VALUES (?, ?, ?)",
-        (g.user["id"], title, data.get("content") or ""),
+        "INSERT INTO notes (owner_id, title, content, is_public) VALUES (?, ?, ?, ?)",
+        (g.user["id"], title, data.get("content") or "", is_public),
     )
     save_tags(cur.lastrowid, data.get("tags"))
     db.commit()

@@ -11,6 +11,7 @@ const cancelButton = document.getElementById("cancel-edit");
 const newNoteButton = document.getElementById("new-note-button");
 const currentTags = document.getElementById("current-tags");
 const addTagSelect = document.getElementById("add-tag-select");
+const isPublicInput = document.getElementById("note-is-public");
 
 let editingId = null;
 
@@ -96,7 +97,8 @@ form.addEventListener("submit", async function(event) {
             body: JSON.stringify({
                 title: title,
                 content: content,
-                tags: tagsInput.value
+                tags: tagsInput.value,
+                is_public: isPublicInput.checked
             })
         });
 
@@ -120,7 +122,9 @@ function editNote(note) {
 
     titleInput.value = note.title;
     contentInput.value = note.content;
+
     tagsInput.value = note.tags.join(", ");
+    isPublicInput.checked = note.is_public;
 
     formHeading.textContent = "Edit Note";
     cancelButton.hidden = false;
