@@ -1,5 +1,7 @@
 import pytest
 import app as app_module
+from io import BytesIO
+from pypdf import PdfReader
 
 @pytest.fixture
 def client(tmp_path, monkeypatch): 
@@ -35,6 +37,7 @@ def create_and_login(client, username):
     )
     assert response.status_code == 200
 
+""" Updating Note Tests """
 def test_owner_can_update_note_and_reopen_it(client):
     create_and_login(client, "owner")
 
@@ -50,7 +53,7 @@ def test_owner_can_update_note_and_reopen_it(client):
     note_id = response.get_json()["id"]
   
     response = client.put(
-      f"/api/notes/{note_id]",
+      f"/api/notes/{note_id}",
       json={
         "title": "Updated title",
         "content": "Updated content",
@@ -141,3 +144,83 @@ def test_another_user_cannot_update_note(client):
     assert response.status_code == 200
     assert response.get_json()["title"] == "Owner's note"
     assert response.get_json()["content"] == "Test content"
+
+""" Downloading PDF Tests """
+
+def test_owner_can_download_note_as_pdf(client):
+    create_and_login(client, "owner")
+
+    response = client.post(
+        "/api/notes",
+        json={
+            "title": "PDF Test Title",
+            "content": "PDF test content",
+            "is_public": False,
+        },
+    )
+    assert response.status_code == 201
+    note_id = response.get_json()["id"]
+
+    response = client.get(f"/api/notes/{note_id}/download")
+
+    assert response.status_code == 200
+    assert response.mimetype == "application/pdf"
+    assert "attachment" in response.headers["Content-Disposition"]
+    reader = PdfReader(BytesIO(response.data))
+    pdf_text = "\n".join(page.extract_text() or "" for page in reader.pages)
+    
+    assert "PDF Test Title" in pdf_text
+    assert "PDF test content" in pdf_text
+    assert response.data.startswith(b"%PDF")
+
+def test_another_user_cannot_download_private_note(client):
+    create_and_login(client, "owner")
+
+    response = client.post(
+        "/api/notes",
+        json={
+            "title": "Private note",
+            "content": "Private content",
+            "is_public": False,
+        },
+    )
+    assert response.status_code == 201
+    note_id = response.get_json()["id"]
+
+    client.post("/api/logout")
+    create_and_login(client, "another")
+
+    response = client.get(f"/api/notes/{note_id}/download")
+
+    assert response.status_code == 403
+
+
+def test_download_missing_note_returns_404(client):
+    create_and_login(client, "owner")
+
+    response = client.get("/api/notes/999999/download")
+
+    assert response.status_code == 404
+
+
+def test_pdf_generation_error_returns_500(client, monkeypatch):
+    create_and_login(client, "owner")
+
+    response = client.post(
+        "/api/notes",
+        json={"title": "Export failure test", "content": "Some content"},
+    )
+    assert response.status_code == 201
+    note_id = response.get_json()["id"]
+
+    def fail_pdf_generation(_title, _content):
+        raise RuntimeError("Simulated PDF failure")
+
+    monkeypatch.setattr(app_module, "create_note_PDF", fail_pdf_generation)
+
+    response = client.get(f"/api/notes/{note_id}/download")
+
+    assert response.status_code == 500
+    assert response.get_json()["error"] == (
+        "Could not export this note. Please try again."
+    )
