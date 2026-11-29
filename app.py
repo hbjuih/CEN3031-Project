@@ -180,9 +180,11 @@ def create_note():
         return error("A note needs a title.", 400)
 
     db = get_db()
+    is_public = int(bool(data.get("is_public", False)))
+    
     cur = db.execute(
-        "INSERT INTO notes (owner_id, title, content) VALUES (?, ?, ?)",
-        (g.user["id"], title, data.get("content") or ""),
+        "INSERT INTO notes (owner_id, title, content, is_public) VALUES (?, ?, ?, ?)",
+        (g.user["id"], title, data.get("content") or "", is_public),
     )
     db.commit()
     return jsonify(note_to_dict(get_note_or_404(cur.lastrowid))), 201
