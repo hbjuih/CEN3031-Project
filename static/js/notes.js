@@ -6,6 +6,7 @@ const titleInput = document.getElementById("note-title");
 const contentInput = document.getElementById("note-content");
 const formHeading = document.getElementById("form-heading");
 const cancelButton = document.getElementById("cancel-edit");
+const isPublicInput = document.getElementById("note-is-public");
 
 let editingId = null;
 
@@ -78,7 +79,8 @@ form.addEventListener("submit", async function(event) {
             },
             body: JSON.stringify({
                 title: title,
-                content: content
+                content: content,
+                is_public: isPublicInput.checked
             })
         });
 
@@ -102,6 +104,7 @@ function editNote(note) {
 
     titleInput.value = note.title;
     contentInput.value = note.content;
+    isPublicInput.checked = note.is_public;
 
     formHeading.textContent = "Edit Note";
     cancelButton.hidden = false;
