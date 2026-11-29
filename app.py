@@ -3,7 +3,12 @@ import sqlite3
 from datetime import timedelta
 from functools import wraps
 
-from flask import Flask, abort, g, jsonify, redirect, request, send_from_directory, session, render_template
+import io
+from html.parser import HTMLParser
+
+from flask import Flask, abort, g, jsonify, redirect, request, send_from_directory, session, render_template, send_file
+from reportlab.lib.pagesizes import letter
+from reportlab.pdfgen import canvas
 
 BACKEND_DIR = os.path.join(os.path.dirname(__file__), "backend")
 PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -258,32 +263,155 @@ def delete_note(note_id):
     db.commit()
     return jsonify({"message": "Note deleted."})
 
+"""Helpers to parse notes and create PDF downloads."""
+class NoteParser(HTMLParser):
+    BLOCK_TAGS = {
+        "address", "article", "blockquote", "br", "div", "h1", "h2",
+        "h3", "h4", "h5", "h6", "li", "p", "pre", "tr",
+    }
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag.lower() in self.BLOCK_TAGS:
+            self.parts.append("\n")
+
+    def handle_endtag(self, tag):
+        if tag.lower() in self.BLOCK_TAGS:
+            self.parts.append("\n")
+
+    def handle_data(self, data):
+        self.parts.append(data)
+
+    def text(self):
+        lines = [" ".join(line.split()) for line in "".join(self.parts).splitlines()]
+        return "\n".join(line for line in lines if line)
+
+
+def create_note_pdf(title, content):
+    """Create a PDF and return its bytes."""
+    output = io.BytesIO()
+    pdf = canvas.Canvas(output, pagesize=letter)
+    _, page_height = letter
+    left_margin = 50
+    y = page_height - 50
+
+    def draw_wrapped(text, font, size, leading, max_width):
+        nonlocal y
+        pdf.setFont(font, size)
+
+        for paragraph in text.splitlines() or [""]:
+            words = paragraph.split()
+            line = ""
+
+            for word in words:
+                candidate = f"{line} {word}".strip()
+                if line and pdf.stringWidth(candidate, font, size) > max_width:
+                    if y < 50:
+                        pdf.showPage()
+                        y = page_height - 50
+                        pdf.setFont(font, size)
+                    pdf.drawString(left_margin, y, line)
+                    y -= leading
+                    line = word
+                else:
+                    line = candidate
+
+            if y < 50:
+                pdf.showPage()
+                y = page_height - 50
+                pdf.setFont(font, size)
+            pdf.drawString(left_margin, y, line)
+            y -= leading
+
+    draw_wrapped(title, "Times-Bold", 16, 22, 510)
+    y -= 8
+    draw_wrapped(content, "Times-Roman", 11, 15, 510)
+
+    pdf.save()
+    return output.getvalue()
+
+
+@app.get("/api/notes/<int:note_id>/download")
+@login_required
+def download_note(note_id):
+    note = get_note_or_404(note_id)
+
+    if not can_edit(g.user, note):
+        return error("You don't have permission to download this note.", 403)
+
+    try:
+        parser = NoteParser()
+        parser.feed(note["content"] or "")
+        pdf_bytes = create_note_pdf(note["title"], parser.text())
+
+        filename = "".join(
+            char for char in note["title"]
+            if char.isalnum() or char in (" ", "-", "_")
+        ).strip() or "note"
+
+        return send_file(
+            io.BytesIO(pdf_bytes),
+            mimetype="application/pdf",
+            as_attachment=True,
+            download_name=f"{filename}.pdf",
+        )
+    except Exception:
+        app.logger.exception("Could not export note %s as PDF", note_id)
+        return error("Could not export this note. Please try again.", 500)
+
+
 @app.delete("/api/tags/<tag>")
 @login_required
 def delete_tag(tag):
     db = get_db()
-    db.execute("DELETE FROM note_tags WHERE tag = ? and note_id IN (SELECT id FROM notes WHERE owner_id = ?)", (tag, g.user["id"]))
-    db.execute("DELETE FROM tags WHERE tag = ? and owner_id = ?", (tag, g.user["id"]))
+    db.execute(
+        "DELETE FROM note_tags "
+        "WHERE tag = ? AND note_id IN "
+        "(SELECT id FROM notes WHERE owner_id = ?)",
+        (tag, g.user["id"]),
+    )
+    db.execute(
+        "DELETE FROM tags WHERE tag = ? AND owner_id = ?",
+        (tag, g.user["id"]),
+    )
     db.commit()
     return jsonify({"message": "Tag deleted."})
+
 
 @app.get("/api/tags")
 @login_required
 def list_tags():
-    rows = get_db().execute("SELECT tag FROM tags WHERE owner_id = ? UNION SELECT note_tags.tag FROM note_tags JOIN notes ON notes.id = note_tags.note_id WHERE notes.owner_id = ? ORDER BY tag", (g.user["id"], g.user["id"])).fetchall()
-    return jsonify([r["tag"] for r in rows])
+    rows = get_db().execute(
+        "SELECT tag FROM tags WHERE owner_id = ? "
+        "UNION "
+        "SELECT note_tags.tag FROM note_tags "
+        "JOIN notes ON notes.id = note_tags.note_id "
+        "WHERE notes.owner_id = ? "
+        "ORDER BY tag",
+        (g.user["id"], g.user["id"]),
+    ).fetchall()
+    return jsonify([row["tag"] for row in rows])
+
 
 @app.post("/api/tags")
 @login_required
 def create_tag():
     data = request.get_json(silent=True) or {}
     tag = (data.get("tag") or "").strip()
+
     if not tag:
         return error("Enter a tag name.", 400)
     if "," in tag:
         return error("Tag names cannot contain commas.", 400)
+
     db = get_db()
-    db.execute("INSERT INTO tags (owner_id, tag) VALUES (?, ?)", (g.user["id"], tag))
+    db.execute(
+        "INSERT INTO tags (owner_id, tag) VALUES (?, ?)",
+        (g.user["id"], tag),
+    )
     db.commit()
     return jsonify({"tag": tag}), 201
 
