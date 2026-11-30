@@ -43,6 +43,18 @@ def init_db():
     try:
         with open(os.path.join(BACKEND_DIR, "schema.sql")) as f:
             db.executescript(f.read())
+
+        """ for notebook functionality """
+        columns = {
+            row["name"]
+            for row in db.execute("PRAGMA table_info(notes)").fetchall()
+        }
+        if "notebook_id" not in columns:
+            db.execute(
+                "ALTER TABLE notes ADD COLUMN notebook_id "
+                "INTEGER REFERENCES notebooks(id) ON DELETE SET NULL"
+            )
+            
         db.commit()
     finally:
         db.close()
@@ -53,7 +65,12 @@ def user_to_dict(row):
 
 
 def note_to_dict(row):
-    return {"id": row["id"], "owner_id": row["owner_id"], "title": row["title"],
+    keys = row.keys()
+    
+    return {
+        "id": row["id"], "owner_id": row["owner_id"], "notebook_id": row["notebook_id"] if "notebook_id" in keys
+    else None,
+            "title": row["title"],
             "content": row["content"], "is_public": bool(row["is_public"]),
             "created_at": row["created_at"], "updated_at": row["updated_at"], "tags": get_note_tags(row["id"])}
 
@@ -208,10 +225,17 @@ def create_note():
 
     db = get_db()
     is_public = int(bool(data.get("is_public", False)))
-    
+
+    notebook_id = data.get("notebook_id")
+    if notebook_id is not None:
+        notebook = get_db().execute(
+            "SELECT id FROM notebooks WHERE id = ? AND owner_id = ?", (notebook_id, g.user["id"]),).fetchone()
+        if notebook is None:
+            return error("Notebook not found.", 404)
+            
     cur = db.execute(
-        "INSERT INTO notes (owner_id, title, content, is_public) VALUES (?, ?, ?, ?)",
-        (g.user["id"], title, data.get("content") or "", is_public),
+        "INSERT INTO notes (owner_id, notebook_id, title, content, is_public) VALUES (?, ?, ?, ?, ?)",
+        (g.user["id"], notebook_id, title, data.get("content") or "", is_public),
     )
     save_tags(cur.lastrowid, data.get("tags"))
     db.commit()
@@ -240,11 +264,19 @@ def update_note(note_id):
     content = data.get("content", note["content"])
     is_public = int(bool(data.get("is_public", note["is_public"])))
 
+    notebook_id = data.get("notebook_id", note["notebook_id"])
+    if "notebook_id" in data and notebook_id is not None:
+        notebook = get_db().execute(
+            "SELECT id FROM notebooks WHERE id = ? AND owner_id = ?", (notebook_id, g.user["id"]),).fetchone()
+        if notebook is None:
+            return error("Notebook not found.", 404)
+            
+
     db = get_db()
     db.execute(
-        "UPDATE notes SET title = ?, content = ?, is_public = ?, updated_at = CURRENT_TIMESTAMP "
+        "UPDATE notes SET title = ?, content = ?, is_public = ?, notebook_id = ?, updated_at = CURRENT_TIMESTAMP "
         "WHERE id = ?",
-        (title, content, is_public, note_id),
+        (title, content, is_public, notebook_id, note_id),
     )
     save_tags(note_id, data.get("tags"))
     db.commit()
@@ -362,6 +394,77 @@ def download_note(note_id):
         app.logger.exception("Could not export note %s as PDF", note_id)
         return error("Could not export this note. Please try again.", 500)
 
+
+@app.get("/api/notebooks")
+@login_required
+def list_notebooks():
+    rows = get_db().execute(
+        "SELECT id, name, created_at FROM notebooks "
+        "WHERE owner_id = ? ORDER BY name COLLATE NOCASE",
+        (g.user["id"],),
+    ).fetchall()
+    return jsonify([dict(row) for row in rows])
+
+
+@app.post("/api/notebooks")
+@login_required
+def create_notebook():
+    data = request.get_json(silent=True) or {}
+    name = (data.get("name") or "").strip()
+
+    if not name:
+        return error("A notebook needs a name.", 400)
+
+    db = get_db()
+    try:
+        cur = db.execute(
+            "INSERT INTO notebooks (owner_id, name) VALUES (?, ?)",
+            (g.user["id"], name),
+        )
+        db.commit()
+    except sqlite3.IntegrityError:
+        return error("You already have a notebook with that name.", 409)
+
+    row = db.execute(
+        "SELECT id, name, created_at FROM notebooks WHERE id = ?",
+        (cur.lastrowid,),
+    ).fetchone()
+    return jsonify(dict(row)), 201
+
+
+@app.get("/api/notebooks/<int:notebook_id>")
+@login_required
+def get_notebook(notebook_id):
+    notebook = get_db().execute(
+        "SELECT id, name, created_at FROM notebooks "
+        "WHERE id = ? AND owner_id = ?",
+        (notebook_id, g.user["id"]),
+    ).fetchone()
+
+    if notebook is None:
+        return error("Notebook not found.", 404)
+
+    notes = get_db().execute(
+        "SELECT * FROM notes WHERE notebook_id = ? AND owner_id = ? "
+        "ORDER BY updated_at DESC",
+        (notebook_id, g.user["id"]),
+    ).fetchall()
+
+    return jsonify({
+        "notebook": dict(notebook),
+        "notes": [note_to_dict(note) for note in notes],
+    })
+
+
+@app.get("/api/notes/unfiled")
+@login_required
+def list_unfiled_notes():
+    rows = get_db().execute(
+        "SELECT * FROM notes WHERE owner_id = ? AND notebook_id IS NULL "
+        "ORDER BY updated_at DESC",
+        (g.user["id"],),
+    ).fetchall()
+    return jsonify([note_to_dict(row) for row in rows])
 
 @app.delete("/api/tags/<tag>")
 @login_required
