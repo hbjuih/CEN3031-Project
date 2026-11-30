@@ -79,6 +79,7 @@ function addNotebookSelector(card, note, notebooks) {
     });
 
     label.appendChild(select);
+    label.addEventListener("click",  (event) => event.stopPropagation());
     card.appendChild(label);
 }
 
