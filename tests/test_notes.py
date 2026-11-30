@@ -17,6 +17,7 @@ def client(tmp_path, monkeypatch):
     with app_module.app.test_client() as client:
         yield client
 
+
 def create_and_login(client, username):
     response = client.post(
         "/api/signup",
@@ -36,6 +37,7 @@ def create_and_login(client, username):
         },
     )
     assert response.status_code == 200
+
 
 """ Updating Note Tests """
 def test_owner_can_update_note_and_reopen_it(client):
@@ -112,6 +114,7 @@ def test_update_requires_a_title(client):
     )
     assert response.status_code == 400
 
+
 def test_another_user_cannot_update_note(client):
     create_and_login(client, "owner")
 
@@ -138,15 +141,19 @@ def test_another_user_cannot_update_note(client):
 
     #test note remains the same after failure
     client.post("/api/logout")
-    create_and_login(client, "owner")
+    login_response = client.post(
+        "/api/login",
+        json={"username": "owner", "password": "test-password"},
+    )
+    assert login_response.status_code == 200
   
     response = client.get(f"/api/notes/{note_id}")
     assert response.status_code == 200
     assert response.get_json()["title"] == "Owner's note"
     assert response.get_json()["content"] == "Test content"
 
-""" Downloading PDF Tests """
 
+""" Downloading PDF Tests """
 def test_owner_can_download_note_as_pdf(client):
     create_and_login(client, "owner")
 
@@ -172,6 +179,7 @@ def test_owner_can_download_note_as_pdf(client):
     assert "PDF Test Title" in pdf_text
     assert "PDF test content" in pdf_text
     assert response.data.startswith(b"%PDF")
+
 
 def test_another_user_cannot_download_private_note(client):
     create_and_login(client, "owner")
