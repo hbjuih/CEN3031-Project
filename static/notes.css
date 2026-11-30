@@ -76,3 +76,128 @@
 #notes-message {
     color: #ddd;
 }
+
+#tag-filter {
+    padding: 10px;
+    border-radius: 8px;
+    background-color: #262626;
+    color: white;
+    border: 1px solid white;
+}
+
+.note-tags {
+    font-size: 0.9em;
+    color: teal;
+}
+
+#new-note[hidden] {
+    display: none;
+}
+
+#new-note-button {
+    padding: 10px 15px;
+    background-color: #519365;
+    color: white;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+#new-note-button:hover {
+    font-weight: bold;
+}
+
+#current-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.tag-c {
+    background-color: #519365;
+    color: white;
+    border: none;
+    border-radius: 8px;
+    padding: 5px 10px;
+    cursor: pointer;
+    font-size: 0.9rem;
+}
+
+.tag-c:hover {
+    font-weight: bold;
+}
+
+#add-tag-select {
+    padding: 10px;
+    border-radius: 8px;
+    background-color: #262626;
+    color: white;
+    border: 1px solid white;
+}
+
+#notes-list .note-card {
+    cursor: pointer;
+}
+
+#notes-list .note-card:hover {
+    border-color: #519365;
+}
+
+.note-link {
+    display: block;
+    text-decoration: none;
+    color: inherit;
+}
+
+.full-note {
+    width: 100%;
+    max-width: 650px;
+    cursor: default;
+}
+
+.full-note h1 {
+    margin-bottom: 10px;
+}
+
+.back-link {
+    color: white;
+    align-self: flex-start;
+}
+
+.welcome-box .edit-note-btn {
+    display: inline-block;
+    padding: 8px 12px;
+    background-color: #519365;
+    color: white;
+    text-decoration: none;
+    border-radius: 8px;
+}
+
+.welcome-box .edit-note-btn:hover {
+    background-color: #417b53;
+}
+
+.share-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-top: 20px;
+}
+
+.share-row input {
+    flex: 1;
+    padding: 8px;
+    border-radius: 8px;
+    background-color: black;
+    border: 1px solid white;
+    color: white;
+}
+
+.share-row input::placeholder {
+    color: white;
+}
+
+.share-error {
+    color: red;
+}

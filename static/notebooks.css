@@ -163,3 +163,141 @@ body {
     flex: none;
     height: auto;
 }
+
+/* Notebook page layout */
+.notebook-layout {
+    display: grid;
+    grid-template-columns: minmax(220px, 280px) 1fr;
+    gap: 24px;
+    width: 100%;
+    padding: 24px;
+    color: #fff;
+}
+
+.notebook-sidebar,
+.notebook-content,
+#notebook-view {
+    min-width: 0;
+}
+
+#notebook-form {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 16px;
+}
+
+#notebook-name {
+    flex: 1;
+    min-width: 0;
+    padding: 10px 12px;
+    border: 1px solid #777;
+    border-radius: 8px;
+    background: #1b1b1b;
+    color: #fff;
+}
+
+#notebook-form button,
+#notebook-list button {
+    padding: 10px 14px;
+    border-radius: 8px;
+    background: #519365;
+    color: #fff;
+    cursor: pointer;
+}
+
+#notebook-form button:hover,
+#notebook-list button:hover {
+    background: #407a51;
+}
+
+#notebook-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+#notebook-list button {
+    width: 100%;
+    text-align: left;
+}
+
+#notebook-message,
+#notebook-notes-message {
+    min-height: 1.4em;
+    margin: 8px 0;
+    color: #ffb3b3;
+}
+
+#notebook-view h2,
+.notebook-content h2 {
+    margin-bottom: 16px;
+    color: #fff;
+}
+
+#notebook-notes-list,
+#unfiled-notes-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 16px;
+}
+
+.notebook-note {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px;
+    border: 1px solid #555;
+    border-radius: 12px;
+    background: #141414;
+    color: #fff;
+}
+
+.notebook-note h3 {
+    overflow-wrap: anywhere;
+}
+
+.notebook-note p {
+    color: #d0d0d0;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.notebook-note select {
+    width: 100%;
+    padding: 9px 10px;
+    border: 1px solid #777;
+    border-radius: 8px;
+    background: #262626;
+    color: #fff;
+}
+
+.notebook-note select:focus,
+#notebook-name:focus,
+button:focus-visible {
+    outline: 2px solid #8bd49f;
+    outline-offset: 2px;
+}
+
+@media (max-width: 700px) {
+    .notebook-layout {
+        grid-template-columns: 1fr;
+        padding: 16px;
+    }
+
+    #notebook-notes-list,
+    #unfiled-notes-list {
+        grid-template-columns: 1fr;
+    }
+}
+
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}

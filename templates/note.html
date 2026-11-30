@@ -1,0 +1,54 @@
+{% extends "nav-bar-home.html" %}
+{% block title %}{{ note.title }} - Notesy{% endblock %}
+
+{% block head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='notes.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='home-page-sidebar.css') }}">
+{% endblock %}
+
+{% block sidebar%}
+  {% include "home-page-sidebar.html" %}
+{% endblock %}
+
+{% block content %}
+    <div class="welcome-box notes-box">
+        <a href="/notes" class="back-link">Back To Notes</a>
+
+        <div class="note-card full-note">
+            <h1>{{ note.title }}</h1>
+            {% if note.tags %}
+                <p class="note-date">Tags: {{ note.tags|join(", ") }}</p>
+            {% endif %}
+            <p>{{ note.content }}</p>
+            <p class="note-date">Last Updated: {{ note.updated_at[:10] }}</p>
+            {% if can_edit %}
+                <a href="/notes?edit={{ note.id }}" class="edit-note-btn">Edit Note</a>
+            {% endif %}
+        </div>
+
+        {% if is_admin %}
+            <div class="note-card full-note">
+                <h3>Users On Note</h3>
+                <p class="note-date">You are an Admin.</p>
+                {% if error %}
+                    <p class="share-error">{{ error }}</p>
+                {% endif %}
+
+                {% for user in shared_users %}
+                    <form method="post" action="/notes/{{ note.id }}/users/{{ user.id }}/remove" class="share-row">
+                        <span>{{ user.username }}</span>
+                        <button type="submit">Remove</button>
+                    </form>
+                {% else %}
+                    <p>No users added.</p>
+                {% endfor %}
+                <form method="post" action ="/notes/{{ note.id }}/users" class="share-row">
+                    <input type="text" name="username" placeholder="Username" required>
+                    <button type="submit">Add User</button>
+                </form>
+            </div>
+        {% elif can_edit %}
+        <p class="note-date">This note was shared with you.</p>
+        {% endif %}
+    </div>
+{% endblock %}
