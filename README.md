@@ -8,11 +8,6 @@ py -m venv .venv
 .\.venv\Scripts\python.exe app.py
 ```
 
-## To Run Tests
-
-```powershell
-.\.venv\Scripts\python.exe -m pytest tests
-```
 
 ## Making an Account
 
