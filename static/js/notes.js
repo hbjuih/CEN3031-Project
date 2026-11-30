@@ -17,19 +17,90 @@ let editingId = null;
 
 const onSharedPage = window.location.pathname === "/shared";
 
+//Cached notebook fetcher
+let notebooksPromise;
+
+function getNotebooks() {
+    if (!notebooksPromise) {
+        notebooksPromise = fetch("/api/notebooks").then(async response => {
+            const notebooks = await response.json();
+            if (!response.ok) {throw new Error(notebooks.error || "Could not load notebooks.");
+                              }
+            return notebooks;
+        });
+    } 
+    return notebooksPromise;
+}
+
+function addNotebookSelector(card, note, notebooks) {
+    const label = document.createElement("label");
+    label.className = "note-notebook-label";
+    label.textContent = "Notebook: ";
+
+    const select = document.createElement("select");
+    select.className = "note-notebook-select";
+    select.setAttribute("aria-label", `Notebook for ${note.title}`);
+
+    select.add(new Option("Unfiled", ""));
+    notebooks.forEach(notebook => {
+        select.add(new Option(notebook.name, String(notebook.id)));
+    });
+
+    select.value = note.notebook_id == null ? "" : String(note.notebook_id);
+
+    select.addEventListener("change", async () => {
+        const previousValue = note.notebook_id == null
+            ? ""
+            : String(note.notebook_id);
+
+        try {
+            const response = await fetch(`/api/notes/${note.id}`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    title: note.title,
+                    content: note.content,
+                    tags: note.tags,
+                    is_public: note.is_public,
+                    notebook_id: select.value ? Number(select.value) : null
+                })
+            });
+
+            const result = await response.json();
+            if (!response.ok) {
+                throw new Error(result.error || "Could not update notebook.");
+            }
+
+            await loadNotes();
+        } catch (error) {
+            message.textContent = error.message;
+            select.value = previousValue;
+        }
+    });
+
+    label.appendChild(select);
+    card.appendChild(label);
+}
+
 // Load saved notes from database
 async function loadNotes() {
     try {
-        const response = await fetch("/api/notes");
+        const [response, notebooks] = await Promise.all([
+            fetch("/api/notes"),
+            onSharedPage ? Promise.resolve([]) : getNotebooks()
+        ]);
+        
         let notes = await response.json();
 
         if (!response.ok) {
             throw new Error(notes.error || "Could not load notes.");
         }
 
-        if (onSharedPage) notes = notes.filter(note => !note.is_admin);
+        if (onSharedPage) {
+            notes = notes.filter(note => !note.is_admin);
+        }
 
-        notesList.innerHTML = "";
+        notesList.replaceChildren();
         fillTagFilter(notes);
 
         if (notes.length === 0) {
@@ -70,6 +141,10 @@ async function loadNotes() {
             card.append(title, content, tags, editButton, downloadButton);
             if (note.is_admin) {
                 card.append(deleteButton);
+                if (!onSharedPage) {
+                addNotebookSelector(card, note, notebooks);
+                }
+
             } else {
                 title.textContent += " (shared with you)";
             }
