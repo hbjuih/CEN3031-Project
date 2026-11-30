@@ -63,7 +63,11 @@ async function loadNotes() {
             deleteButton.textContent = "Delete";
             deleteButton.onclick = (event) => { event.stopPropagation(); deleteNote(note.id); };
 
-            card.append(title, content, tags, editButton);
+            const downloadButton = document.createElement("button");
+            downloadButton.textContent = "Download PDF";
+            downloadButton.onclick = (event) => { event.stopPropagation(); downloadNote(note.id); };
+
+            card.append(title, content, tags, editButton, downloadButton);
             if (note.is_admin) {
                 card.append(deleteButton);
             } else {
@@ -136,6 +140,44 @@ function editNote(note) {
     openForm();
 
     form.scrollIntoView();
+}
+
+// Download a Note
+async function downloadNote(id) {
+    message.textContent = "";
+
+    let downloadUrl;
+    
+    try {
+        const response = await fetch(`/api/notes/${id}/download`);
+
+        if (!response.ok) {
+            let errorMessage = "Cannot export this note.";
+            try {
+                const result = await response.json();
+                errorMessage = result.error || errorMessage;
+            } catch {
+                //if response does not contain JSON
+            }
+            throw new Error(errorMessage);
+        }
+
+        const pdfBlob = await response.blob();
+        downloadUrl = URL.createObjectURL(pdfBlob);
+        
+        const link = document.createElement("a");
+        link.href = downloadUrl;
+        link.download = `note-${id}.pdf`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+    } catch (error) {
+        message.textContent = error.message || "Could not download the PDF.";
+    } finally {
+        if (downloadUrl) {
+            setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+        }
+    }
 }
 
 // Delete a note
