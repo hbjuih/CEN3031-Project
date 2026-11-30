@@ -40,6 +40,8 @@ def close_db(_error):
 def init_db():
     """Makes tables if they don't exist yet."""
     db = sqlite3.connect(DATABASE)
+    db.row_factory = sqlite3.Row
+
     try:
         with open(os.path.join(BACKEND_DIR, "schema.sql")) as f:
             db.executescript(f.read())
