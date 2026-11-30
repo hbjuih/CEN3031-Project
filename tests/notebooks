@@ -1,0 +1,174 @@
+import pytest
+import app as app_module
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    # Temporary database created
+    monkeypatch.setattr(
+        app_module,
+        "DATABASE",
+        str(tmp_path / "test_notesy.db"),
+    )
+    app_module.app.config.update(TESTING=True)
+    app_module.init_db()
+
+    return app_module.app.test_client()
+
+
+def create_and_login(client, username="notebook-user"):
+    response = client.post(
+        "/api/signup",
+        json={
+            "username": username,
+            "email": f"{username}@example.com",
+            "password": "test-password",
+        },
+    )
+    assert response.status_code == 201
+
+    response = client.post(
+        "/api/login",
+        json={"username": username, "password": "test-password"},
+    )
+    assert response.status_code == 200
+
+
+def test_notebook_creation_and_listing(client):
+    create_and_login(client)
+
+    response = client.post("/api/notebooks", json={"name": "Work"})
+    assert response.status_code == 201
+    notebook = response.get_json()
+    assert notebook["name"] == "Work"
+    assert notebook["id"] is not None
+
+    response = client.get("/api/notebooks")
+    assert response.status_code == 200
+    assert [item["name"] for item in response.get_json()] == ["Work"]
+
+
+def test_notebook_creation_rejects_blank_and_duplicate_names(client):
+    create_and_login(client)
+
+    response = client.post("/api/notebooks", json={"name": "   "})
+    assert response.status_code == 400
+
+    response = client.post("/api/notebooks", json={"name": "Work"})
+    assert response.status_code == 201
+
+    response = client.post("/api/notebooks", json={"name": "Work"})
+    assert response.status_code == 409
+
+
+def test_notes_can_be_filed_moved_and_unfiled(client):
+    create_and_login(client)
+
+    first_notebook = client.post(
+        "/api/notebooks", json={"name": "First"}
+    ).get_json()
+    second_notebook = client.post(
+        "/api/notebooks", json={"name": "Second"}
+    ).get_json()
+
+    # Notes created without a notebook should be unfiled.
+    note_response = client.post(
+        "/api/notes",
+        json={"title": "Draft", "content": "Notebook test"},
+    )
+    assert note_response.status_code == 201
+    note = note_response.get_json()
+    assert note["notebook_id"] is None
+
+    response = client.get("/api/notes/unfiled")
+    assert response.status_code == 200
+    assert [item["id"] for item in response.get_json()] == [note["id"]]
+
+    # Move the note into the first notebook.
+    response = client.put(
+        f"/api/notes/{note['id']}",
+        json={
+            "title": note["title"],
+            "content": note["content"],
+            "is_public": note["is_public"],
+            "notebook_id": first_notebook["id"],
+        },
+    )
+    assert response.status_code == 200
+    assert response.get_json()["notebook_id"] == first_notebook["id"]
+
+    response = client.get(f"/api/notebooks/{first_notebook['id']}")
+    assert response.status_code == 200
+    assert [item["id"] for item in response.get_json()["notes"]] == [note["id"]]
+
+    # Move it to another notebook.
+    response = client.put(
+        f"/api/notes/{note['id']}",
+        json={
+            "title": note["title"],
+            "content": note["content"],
+            "is_public": note["is_public"],
+            "notebook_id": second_notebook["id"],
+        },
+    )
+    assert response.status_code == 200
+    assert response.get_json()["notebook_id"] == second_notebook["id"]
+
+    # Setting notebook_id to null makes it unfiled again.
+    response = client.put(
+        f"/api/notes/{note['id']}",
+        json={
+            "title": note["title"],
+            "content": note["content"],
+            "is_public": note["is_public"],
+            "notebook_id": None,
+        },
+    )
+    assert response.status_code == 200
+    assert response.get_json()["notebook_id"] is None
+
+    response = client.get("/api/notes/unfiled")
+    assert response.status_code == 200
+    assert [item["id"] for item in response.get_json()] == [note["id"]]
+
+
+def test_user_cannot_assign_note_to_another_users_notebook(client):
+    create_and_login(client, "first-user")
+
+    note = client.post(
+        "/api/notes",
+        json={"title": "Private note", "content": ""},
+    ).get_json()
+
+    # Log out, create a second user's notebook, then log that user in.
+    client.post("/api/logout")
+    create_and_login(client, "second-user")
+    other_notebook = client.post(
+        "/api/notebooks", json={"name": "Other user's notebook"}
+    ).get_json()
+
+    # Log back in as first-user so we test assigning their own note to second-user's notebook
+    client.post("/api/logout")
+    client.post(
+        "/api/login",
+        json={"username": "first-user", "password": "test-password"},
+    )
+
+    response = client.put(
+        f"/api/notes/{note['id']}",
+        json={
+            "title": note["title"],
+            "content": note["content"],
+            "is_public": note["is_public"],
+            "notebook_id": other_notebook["id"],
+        },
+    )
+    assert response.status_code == 403
+
+
+def test_notebook_endpoints_require_login(client):
+    assert client.get("/api/notebooks").status_code == 401
+    assert client.post(
+        "/api/notebooks", json={"name": "Work"}
+    ).status_code == 401
+    assert client.get("/api/notes/unfiled").status_code == 401
