@@ -23,6 +23,7 @@ def clients(tmp_path, monkeypatch):
       ## ):
         ## yield owner, another
 
+
 def create_and_login(client, username):
     response = client.post(
         "/api/signup",
@@ -43,6 +44,7 @@ def create_and_login(client, username):
     )
     assert response.status_code == 200
 
+
 def create_note(client, title, is_public):
     response = client.post(
       "/api/notes",
@@ -55,6 +57,7 @@ def create_note(client, title, is_public):
     assert response.status_code == 201
     return response.get_json()
 
+
 def test_public_note_can_be_viewed_by_another_user(clients):
     owner, another = clients
     create_and_login(owner, "owner")
@@ -66,6 +69,7 @@ def test_public_note_can_be_viewed_by_another_user(clients):
     assert response.status_code == 200
     assert response.get_json()["title"] == "Public note"
     assert response.get_json()["is_public"] is True
+
 
 def test_private_note_cannot_be_viewed_by_another_user(clients):
     owner, another = clients
