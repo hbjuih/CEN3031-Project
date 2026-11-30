@@ -184,6 +184,7 @@ body {
     color: white;
     text-decoration: none;
     text-align: left;
+    overflow-wrap: anywhere;
 }
 
 .recent-notes .note-card:hover {
