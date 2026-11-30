@@ -7,7 +7,7 @@
 3. Open a terminal and navigate to the extracted file
 4. Install the requirements
 5. Start the app
-6. Open and browser and go to: http://127.0.0.1:5000/
+6. Open a browser and go to: http://127.0.0.1:5000/
 
 ```powershell
 py -m venv .venv
