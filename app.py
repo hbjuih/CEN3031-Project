@@ -87,6 +87,8 @@ def clean_tags(raw):
     """ Transforms multi word list into Tag1, Tag2 """
     if not raw:
         return []
+    if isinstance(raw, list):
+        raw = ",".join(raw)
     return [tag.strip() for tag in raw.split(",") if tag.strip()]
 
 def save_tags(note_id, raw):
@@ -280,7 +282,8 @@ def update_note(note_id):
         "WHERE id = ?",
         (title, content, is_public, notebook_id, note_id),
     )
-    save_tags(note_id, data.get("tags"))
+    if "tags" in data:
+        save_tags(note_id, data.get("tags"))
     db.commit()
     return jsonify(note_to_dict(get_note_or_404(note_id)))
 
