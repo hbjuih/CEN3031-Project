@@ -11,8 +11,29 @@
 {% endblock %}
 
 {% block content %}
-  <div class="welcome-box">
-    <h1>You have not created any notebooks yet!</h1>
-    <p>Create one!</p>
-  </div>
+  <div class="welcome-box notebook-box">
+    <h1>Notebooks</h1>
+
+    <form id="notebook-form">
+        <label for="notebook-name">Create a notebook</label>
+        <input id="notebook-name" type="text" maxlength="100" required>
+        <button type="submit">Create</button>
+    </form>
+
+    <p id="notebook-message"></p>
+    <div id="notebook-list"></div>
+
+    <section id="notebook-view" hidden>
+        <h2 id="selected-notebook-name"></h2>
+        <p id="notebook-notes-message"></p>
+        <div id="notebook-notes-list"></div>
+    </section>
+
+    <section>
+        <h2>Unfiled notes</h2>
+        <div id="unfiled-notes-list"></div>
+    </section>
+</div>
+
+<script src="{{ url_for('static', filename='js/notebooks.js') }}"></script>
 {% endblock %}
