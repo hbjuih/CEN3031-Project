@@ -1,18 +1,21 @@
 # CEN3031-Project
 
+## To Run Locally
 
-## To Run Locally:
-
+```powershell
 py -m venv .venv
-
 .\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
-
 .\.venv\Scripts\python.exe app.py
+```
 
-## To run tests:
+## To Run Tests
+
+```powershell
 .\.venv\Scripts\python.exe -m pytest tests
+```
 
-## Making an Account: 
+## Making an Account
 
-Usernames have to be unique and are case-insensitive, passwords must be at least 6 characters long
-All the new accounts have the member role automatically
+Usernames must be unique and are case-insensitive. Passwords must be at least 6 characters long.
+
+All new accounts have the member role by default.
