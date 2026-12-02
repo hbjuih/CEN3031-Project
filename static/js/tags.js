@@ -3,6 +3,7 @@ const tagsMessage = document.getElementById("tags-msg");
 const addTagForm = document.getElementById("add-tag-form");
 const newTagInput = document.getElementById("new-tag");
 
+// Load Tags
 async function loadTags() {
     try {
         const response = await fetch("/api/tags");
@@ -38,6 +39,7 @@ async function loadTags() {
     }
 }
 
+// Delete Tag
 async function deleteTag(tag) {
     if (!confirm(`Delete the tag "${tag}"?`)) return;
     
@@ -55,6 +57,7 @@ async function deleteTag(tag) {
     }
 }
 
+// Tag Submit
 addTagForm.addEventListener("submit", async function(event){
     event.preventDefault();
 

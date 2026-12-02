@@ -1,6 +1,7 @@
 const btn = document.getElementById("profile-button");
 const dropdown = document.getElementById("dropdown");
 
+// Profile button/dropdown functionality
 if (btn && dropdown) {
     btn.addEventListener("click", (e) => {
         e.stopPropagation();

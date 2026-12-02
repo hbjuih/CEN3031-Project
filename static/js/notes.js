@@ -15,6 +15,7 @@ const isPublicInput = document.getElementById("note-is-public");
 
 let editingId = null;
 
+// Shared detection
 const onSharedPage = window.location.pathname === "/shared";
 
 //Cached notebook fetcher
